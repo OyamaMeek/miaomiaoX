@@ -120,9 +120,10 @@ systemctl enable --now mmwx
 
 ### 自动构建与发布（GitHub Actions）
 
-补丁版二进制的构建与发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 接管，支持两种触发方式：
+补丁版二进制的构建与发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 自动执行，支持三种触发方式：
 
-- 推送 `v*` 标签（例如 `git tag v0.6.3 && git push origin v0.6.3`）自动构建并发布对应 Release。
+- 推送到 `main` 分支且改动涉及 `mmwx-patch/**` 或 `.github/workflows/release.yml` 时，自动按默认版本（`v0.6.3`）构建并创建或更新 Release。
+- 推送 `v*` 标签（例如 `git tag v0.6.3 && git push origin v0.6.3`）自动构建并发布对应标签的 Release。
 - 在 GitHub 仓库的 Actions 页面手动运行 **Build and Release Patched MMWX**（可指定版本号 `version`、发布标签 `release_tag` 以及是否用 UPX 压缩 Linux 二进制）。
 
 工作流会自动下载对应版本的 `mmwx-linux-amd64` 与 `mmwx-darwin-arm64`，分别运行 `mmwx-patch/patch_linux.py` 和 `mmwx-patch/patch_darwin.py`，对 Linux 产物进行 UPX 压缩、对 macOS 产物进行 ad-hoc 签名，在双平台启动二进制完成 HTTP 冒烟验证后，生成 `SHA256SUMS.txt` 并发布到 GitHub Releases。

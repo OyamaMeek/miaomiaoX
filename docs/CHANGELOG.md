@@ -1,5 +1,24 @@
 # 开发记录
 
+## [2026-11-26 22:47] GitHub Actions 增加推送 main 分支自动触发构建发布
+
+- **需求/问题描述**：
+  > 要自动触发
+
+- **实际实现的功能与改动**：
+  - 更新 `.github/workflows/release.yml`：`push` 增加 `branches: [main]` 与 `paths: ['mmwx-patch/**', '.github/workflows/release.yml']`，同时保留 `tags: ['v*']` 和 `workflow_dispatch`。推送到 `main` 分支且涉及补丁脚本或工作流改动时自动以默认版本 `v0.6.3` 构建并创建/更新 Release，纯文档提交不重复触发构建。
+  - `resolve` 任务新增 `github.ref_type` 判断，区分 `workflow_dispatch`、`tag` 推送与 `main` 分支推送三类事件参数解析。
+  - 同步更新 `README.md` 自动构建与发布触发条件说明。
+  - [测试/验证]：Ruby 解析 `.github/workflows/release.yml` 验证 `branches`、`tags`、`paths` 配置及全部 shell 步骤 `bash -n` 通过。
+
+- **涉及文件**：
+  - `.github/workflows/release.yml` (+13 / -2)
+  - `README.md` (+3 / -2)
+
+- **Git 提交**：待提交
+
+---
+
 ## [2026-11-26 22:27] 移除 README 及工作流说明中的原作者相关内容
 
 - **需求/问题描述**：
