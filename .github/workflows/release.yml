@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '上游 miaomiaowuX 版本号（例如 v0.6.3）'
+        description: '目标版本号（例如 v0.6.3）'
         required: true
         default: 'v0.6.3'
       release_tag:
-        description: '本仓库发布标签（留空则与上游版本号相同）'
+        description: '发布标签（留空则与版本号相同）'
         required: false
         default: ''
       repack_linux:
@@ -239,7 +239,7 @@ jobs:
           cat SHA256SUMS.txt
 
           cat > ../release-notes.md <<EOF
-          基于上游 \`iluobei/miaomiaowuX\` \`${UPSTREAM_VERSION}\` 由 GitHub Actions 自动打补丁、冒烟验证并发布的 PRO 补丁版二进制。
+          妙妙屋X \`${RELEASE_TAG}\`（PRO 补丁版），由 GitHub Actions 自动构建、冒烟验证并发布。
 
           ### 补丁内容
           - 移除后端许可证校验与配额拦截，所有 PRO 功能默认开启

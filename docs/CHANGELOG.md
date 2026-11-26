@@ -1,5 +1,25 @@
 # 开发记录
 
+## [2026-11-26 22:27] 移除 README 及工作流说明中的原作者相关内容
+
+- **需求/问题描述**：
+  > 把原作者相关的删掉
+
+- **实际实现的功能与改动**：
+  - 清理 `README.md`：移除指向 `iluobei/miaomiaowuX` 的顶部 Logo、`iluobei/miaomiaowu` 与 `iluobei/mmw-agent` 链接、`miaomiaowux.com` 文档链接、官方版对比表述、历史 `<details>更新日志</details>`、Star History、原作者许可证声明及上游项目链接，保留本仓库补丁版说明与 Issues 反馈入口。
+  - 清理 `.github/workflows/release.yml` 输入项描述与自动生成的 Release 正文中的上游与原作者仓库名称（保留构建任务所需的二进制下载源地址）。
+  - 清理 `scripts/reset-admin-password.sh` 注释中的 `ghcr.io/iluobei/miaomiaowux` 提及。
+  - [测试/验证]：`git grep` 确认 `README.md`、`scripts/` 与 Release 正文无原作者相关残留；`bash -n scripts/reset-admin-password.sh` 及 `.github/workflows/release.yml` YAML 与 shell 步骤语法检查通过。
+
+- **涉及文件**：
+  - `README.md` (+19 / -807)
+  - `.github/workflows/release.yml` (+3 / -3)
+  - `scripts/reset-admin-password.sh` (+2 / -2)
+
+- **Git 提交**：待提交
+
+---
+
 ## [2026-11-26 22:17] 补丁版构建发布迁至 GitHub Actions，一键脚本改为直装 Release 并移除原版
 
 - **需求/问题描述**：

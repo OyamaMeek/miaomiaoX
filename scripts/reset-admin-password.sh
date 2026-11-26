@@ -6,7 +6,7 @@
 #
 # 兼容:
 #   - 一键安装 systemd 部署(默认 /etc/mmwx/data,SQLite 或本机 PostgreSQL)
-#   - Docker / docker compose(容器名 miaomiaowux 或镜像 ghcr.io/iluobei/miaomiaowux;
+#   - Docker / docker compose(容器名 miaomiaowux;
 #     SQLite 从容器挂载点找到宿主机文件,PostgreSQL 优先进 miaomiaowux-postgres 容器执行)
 #   - 二进制直跑(从进程 cwd 找到 data 目录)
 #   数据库选择与主控一致:MMWX_DATABASE_* 环境变量 > data/database.json > 默认 SQLite。
@@ -110,7 +110,7 @@ find_mmwx_container() {
         docker inspect -f '{{.Id}}' "$CONTAINER_ARG" 2>/dev/null | cut -c1-12
         return
     fi
-    # 官方 compose:container_name=miaomiaowux、镜像 ghcr.io/iluobei/miaomiaowux、进程 /app/server。
+    # Docker 部署常见约定:container_name=miaomiaowux、镜像名含 miaomiaowux/mmwx、进程 /app/server。
     # 旧版只按 "mmwx" 匹配名字/镜像,一个都对不上 —— docker 部署完全探测不到。
     docker ps -a --no-trunc --format '{{.ID}}|{{.Names}}|{{.Image}}|{{.Command}}' 2>/dev/null |
         awk -F'|' '
