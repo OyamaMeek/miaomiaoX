@@ -1,8 +1,11 @@
 
 import struct, sys, os
 
-SRC = "/Users/oyamahappa/Documents/Agent/DSH/work/bin/mmwx-darwin-arm64"
-OUT = "/Volumes/SamsungSSD990PRO/GitHub/miaomiaoX/mmwx-patch/out/mmwx-darwin-arm64"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+# 用法：patch_darwin.py [原始二进制] [输出文件]
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(_HERE, "mmwx-darwin-arm64")
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(_HERE, "out", "mmwx-darwin-arm64")
 TEXT_VM_BASE = 0x100000000
 
 def arm64_mov_ret_bool(val):

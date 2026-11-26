@@ -1,9 +1,12 @@
 import struct, os, sys
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
-SRC = "/Users/oyamahappa/Documents/Agent/DSH/work/bin/mmwx.unpacked"
-OUTDIR = "/Volumes/SamsungSSD990PRO/GitHub/miaomiaoX/mmwx-patch/out"
-OUT = os.path.join(OUTDIR, "mmwx-linux-amd64-unpacked")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+# 用法：patch_linux.py [已脱壳的原始二进制] [输出文件]
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(_HERE, "mmwx.unpacked")
+OUTDIR = os.path.join(_HERE, "out")
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(OUTDIR, "mmwx-linux-amd64-unpacked")
 TEXT_OFF_BIAS = 0x1000          # 文件偏移 = entry + 0x1000（__text 起始）
 
 STUB_TRUE  = b'\xb8\x01\x00\x00\x00\xc3'                    # mov eax,1 ; ret
