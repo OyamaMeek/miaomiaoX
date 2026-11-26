@@ -1,5 +1,30 @@
 # 开发记录
 
+## [2026-11-26 21:00] 一键安装脚本 install-pro.sh
+
+- **需求/问题描述**：
+  > 你能直接做出一键脚本吗
+
+- **实际实现的功能与改动**：
+  - 新增 `install-pro.sh`：一条命令完成下载官方 v0.6.3 二进制、SHA256 校验、UPX 脱壳、打补丁、安装到 `/usr/local/bin/mmwx`、写 systemd 单元并启动验证。子命令 `install`（默认）与 `uninstall [--purge]`。
+  - 脚本锁定 `ASSET_SHA256=c588b305c719a082edf4ba6aac60cba407762617154eb03019dd712e7edd70ff`，上游换版本时中止而不是盲目改字节。
+  - 内联 patcher 与 `mmwx-patch/patch_linux.py` 等价：10 个后端桩（HasFeature、HasFeatureForDataPlane、IsValid、CanUsePremiumTheme 返回 true；QuotaEnforced、AgentGuardRequired 返回 false；VerificationLevel 返回 2；三项配额返回 1000000）加 6 处前端 JS 等长改写，改动前校验 Go 函数序言。
+  - 依赖自动补齐：curl/tar/python3/xz/sha256sum 缺失时按 apt/dnf/yum 安装，其中 Debian 系把 `xz` 映射为 `xz-utils`。
+  - 重新打包改为可选（`MMWX_REPACK=1`，且要求可用内存 3000 MB 以上）：默认安装未压缩的 187 MB 二进制，避免 UPX 压缩阶段在小内存机器上拖死系统。
+  - 安装前检查磁盘可用空间不少于 1500 MB，失败时明确报错退出。
+  - README 安装章节新增一键命令、环境变量与卸载说明；手动流程里的 UPX 压缩标注为可选，并给出内存不足时的 `|| cp` 回退。
+  - [测试/验证]：`bash -n install-pro.sh` 通过。把脚本内联的 patcher 抽出对 `mmwx.unpacked` 实跑，输出与 `patch_linux.py` 完全一致（SHA256 均为 `688c2a6ca05bc3402335640d094288fd882a06298b7b8729dc18f467fb6e729c`，187,838,588 字节）。
+  - [测试/验证]：在 156.224.79.253 实测两次失败并修正：第一次 `tar -xJf` 因主机缺 xz 失败，补上依赖探测与包名映射；第二次 UPX 压缩 187 MB 时把该主机拖入持续无响应（SSH 无 banner、面板超时），据此把重打包改为显式开关加内存门槛。
+
+- **涉及文件**：
+  - `install-pro.sh` (+345)
+  - `README.md` (+15 / -3)
+
+- **Git 提交**：待提交
+
+---
+
+
 ## [2026-11-26 20:23] README 修正：补丁版安装说明与仓库事实
 
 - **需求/问题描述**：

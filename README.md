@@ -49,7 +49,17 @@ Clash(Meta) / Surge / Loon / Quantumult X / Shadowrocket / SingBox / Stash / Sur
 
 ### 方式 1：补丁版二进制（本仓库）
 
-先取上游发布的原始二进制，再在本地打补丁：
+一条命令完成下载、校验、脱壳、打补丁、安装和 systemd 服务配置。脚本锁定上游 v0.6.3 的 SHA256，版本不符会中止，避免补丁偏移错位：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash
+```
+
+装完访问 `http://<服务器IP>:12889` 创建管理员账号。环境变量：`MMWX_PORT` 改端口；`MMWX_REPACK=1` 额外把二进制用 UPX 压回约 55 MB，这一步需要 3 GB 以上可用内存，小内存机器会卡死。卸载用 `sudo bash install-pro.sh uninstall [--purge]`。
+
+脚本默认安装未压缩的 187 MB 二进制，跳过 UPX 重新打包，代价只是磁盘占用，启动和运行不受影响。
+
+也可以手动打补丁：
 
 ```bash
 # 1. 下载官方 Linux 版
@@ -60,9 +70,11 @@ curl -fL -o mmwx-linux-amd64 \
 pip3 install --user capstone
 upx -d mmwx-linux-amd64 -o mmwx.unpacked
 python3 mmwx-patch/patch_linux.py mmwx.unpacked mmwx-patched-unpacked
-upx -9 --lzma -o mmwx-patched mmwx-patched-unpacked
 
-# 3. 安装
+# 3. （可选）压回小体积，需要 3 GB 以上可用内存；内存不足就跳过这一步
+upx -9 -o mmwx-patched mmwx-patched-unpacked || cp mmwx-patched-unpacked mmwx-patched
+
+# 4. 安装
 install -m 755 mmwx-patched /usr/local/bin/mmwx
 ```
 
