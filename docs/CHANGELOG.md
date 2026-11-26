@@ -14,7 +14,7 @@
 - **涉及文件**：
   - `install-pro.sh` (+29 / -24)
 
-- **Git 提交**：待提交
+- **Git 提交**：`73b2728 perf(installer): patch through mmap to keep memory flat`
 
 ---
 
