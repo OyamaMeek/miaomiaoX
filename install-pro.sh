@@ -75,7 +75,9 @@ ensure_upx() {
 
 write_patcher() {
     cat > "$WORK/patch_mmwx.py" <<'PY'
+import mmap
 import os
+import shutil
 import sys
 
 SRC, OUT = sys.argv[1], sys.argv[2]
@@ -102,12 +104,23 @@ BACKEND = [
 PROLOGUES = (b'\x49\x3b\x66', b'\x4c\x8d\x64\x24', b'\x4c\x8d\xa4\x24',
              b'\x48\x83\xec', b'\x65\x48\x8b\x0c\x25', b'\x4c\x8b\x54\x24')
 
-data = bytearray(open(SRC, 'rb').read())
-orig = bytes(data)
+shutil.copyfile(SRC, OUT)
+handle = open(OUT, 'r+b')
+data = mmap.mmap(handle.fileno(), 0)
+size0 = len(data)
+
+
+def unique(anchor):
+    pos = data.find(anchor)
+    if pos < 0:
+        sys.exit('未找到锚点：%r' % anchor[:40])
+    if data.find(anchor, pos + 1) >= 0:
+        sys.exit('锚点出现多次：%r' % anchor[:40])
+    return pos
 
 for name, entry, stub in BACKEND:
     off = entry + TEXT_OFF_BIAS
-    head = orig[off:off + 8]
+    head = data[off:off + 8]
     if not any(head.startswith(p) for p in PROLOGUES):
         sys.exit('函数入口不像 Go 序言：%s off=0x%x bytes=%s' % (name, off, head.hex()))
     data[off:off + len(stub)] = stub
@@ -137,16 +150,8 @@ pairs = [
 for old, new in pairs:
     ob, nb = old.encode(), new.encode()
     assert len(ob) == len(nb)
-    hits = 0
-    idx = -1
-    while True:
-        idx = orig.find(ob, idx + 1)
-        if idx < 0:
-            break
-        data[idx:idx + len(ob)] = nb
-        hits += 1
-    if hits != 1:
-        sys.exit('锚点出现 %d 次（应为 1）：%r' % (hits, old[:40]))
+    idx = unique(ob)
+    data[idx:idx + len(ob)] = nb
 
 OS_START = 'function OS('
 OS_END = "const zg={'servers':0x1,'nodes':0x5,'users':0x3}"
@@ -155,10 +160,10 @@ OS_CODE = ("function OS(){const _0x1c0de9={'features':['premium_theme'],'max_ser
            "'paid':!0x0,'license_expires_at':'2099-12-31T00:00:00Z'};"
            "return{'ok':!0x0,'verified':{'claims':_0x1c0de9,'hasFeature':_0x2e7b75=>"
            "_0x1c0de9['features']['includes'](_0x2e7b75)??!0x1}};}")
-i, j = orig.find(OS_START.encode()), orig.find(OS_END.encode())
-if i < 0 or j <= i:
+i, j = unique(OS_START.encode()), unique(OS_END.encode())
+if j <= i:
     sys.exit('未找到前端签名校验区间')
-region = orig[i:j]
+region = data[i:j]
 if region.count(b'function ') != 1 or b'*/' in region:
     sys.exit('前端签名校验区间结构不符合预期')
 data[i:j] = pad(OS_CODE, len(region)).encode()
@@ -166,23 +171,23 @@ data[i:j] = pad(OS_CODE, len(region)).encode()
 NK_START, NK_END = 'function nk(', '}function ok('
 NK_CODE = ("function nk(_0xc13daf='user',_0x4d3a80=!0x0,_0x5d427a){"
            "return{'valid':!0x0,'name':'','displayName':'','nameMode':'both','planName':''};}")
-i, j = orig.find(NK_START.encode()), orig.find(NK_END.encode())
-if i < 0 or j <= i:
+i, j = unique(NK_START.encode()), unique(NK_END.encode())
+if j <= i:
     sys.exit('未找到许可证徽章函数')
-region = orig[i:j + 1]
+region = data[i:j + 1]
 if region.count(b'function ') != 1 or b'*/' in region:
     sys.exit('许可证徽章函数结构不符合预期')
 data[i:j + 1] = pad(NK_CODE, len(region)).encode()
 
 TAB = "{'value':'license','labelKey':'tabs.license'}"
-if orig.count(TAB.encode()) != 1:
-    sys.exit('许可证标签锚点不唯一')
-k = orig.find(TAB.encode())
+k = unique(TAB.encode())
 data[k:k + len(TAB)] = ('...[]' + ' ' * (len(TAB) - 5)).encode()
 
-if len(data) != len(orig):
+if len(data) != size0:
     sys.exit('补丁改变了文件长度')
-open(OUT, 'wb').write(bytes(data))
+data.flush()
+data.close()
+handle.close()
 os.chmod(OUT, 0o755)
 print('后端桩 10 处、前端 6 处改写完成，输出 %s（%d 字节）' % (OUT, len(data)))
 PY
