@@ -16,7 +16,7 @@
   - `.github/workflows/release.yml` (+3 / -3)
   - `scripts/reset-admin-password.sh` (+2 / -2)
 
-- **Git 提交**：待提交
+- **Git 提交**：`734ea9d docs: remove original author references from README and release notes`
 
 ---
 
