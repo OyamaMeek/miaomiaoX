@@ -1,5 +1,28 @@
 # 开发记录
 
+## [2026-11-26 20:23] README 修正：补丁版安装说明与仓库事实
+
+- **需求/问题描述**：
+  > 你把README修正一下
+
+- **实际实现的功能与改动**：
+  - 新增「仓库说明」与补丁版差异表：许可证校验、系统设置「许可证」标签、PRO 功能开放范围、三项配额、Agent Guard 要求。
+  - 安装章节重排：方式 1 补丁版二进制（下载官方包 → UPX 脱壳 → 打补丁 → 重新打包 → 安装，附 capstone 依赖、macOS ad-hoc 签名命令与 systemd 单元）；方式 2 一键安装标注为官方原版；方式 3 Docker 说明镜像是官方版；方式 4 二进制部署标注官方原版。补丁版安装后不要执行 `update`/`reinstall`，否则会被上游二进制覆盖。
+  - 探针 API 的 `license_badge` 标注补丁版不返回；免责声明补一句补丁用途；许可证段落改为上游 Miaomiaowu X Source Available License 且本仓库不做再授权；联系方式改为本仓库 Issues。
+  - `patch_darwin.py`、`patch_linux.py` 原先写死本机绝对路径，无法照 README 运行，改为读取 argv 的输入/输出路径，缺省用 `mmwx-patch/` 下的同名文件与 `out/` 目录；`mmwx-patch/README.md` 同步更新并说明产物不入库。
+  - [测试/验证]：`patch_darwin.py` 以原始二进制重跑两次，输出 MD5 均为 `e28bd7ba4e9f3cc2aff5abf1c68be410`；与仓库内已签名产物的 192 字节差异全部落在 ad-hoc 签名区，代码段一致。
+  - [测试/验证]：`patch_linux.py` 以 `mmwx.unpacked` 重跑，10 处后端桩与 6 处 JS 改写全部命中，输出 187,838,588 字节、与原文件等长。
+
+- **涉及文件**：
+  - `README.md` (+81 / -11)
+  - `mmwx-patch/README.md` (+12 / -1)
+  - `mmwx-patch/patch_darwin.py` (+5 / -2)
+  - `mmwx-patch/patch_linux.py` (+6 / -3)
+
+- **Git 提交**：`c769fb2 docs: document the patched build and correct fork-specific claims`、`149676c refactor(mmwx-patch): take input and output paths as arguments`
+
+---
+
 ## [2026-11-26 20:10] Linux 补丁版部署到 HKG26 主机实测
 
 - **需求/问题描述**：
