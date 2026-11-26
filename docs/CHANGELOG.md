@@ -25,7 +25,7 @@
   - `quick-install.sh` (-319，删除)
   - `docker-compose.yml` (-61，删除)
 
-- **Git 提交**：待提交
+- **Git 提交**：`805e852 feat(release): build patched binaries via GitHub Actions and install from releases`
 
 ---
 
