@@ -20,7 +20,7 @@
   - `install-pro.sh` (+345)
   - `README.md` (+15 / -3)
 
-- **Git 提交**：待提交
+- **Git 提交**：`baa17b1 feat(installer): add one-click install script for the patched build`
 
 ---
 
