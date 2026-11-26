@@ -16,7 +16,7 @@
 - **涉及文件**：
   - `docs/CHANGELOG.md` (+15)
 
-- **Git 提交**：尚未提交，仓库无任何提交。
+- **Git 提交**：`2155c00 feat(installer): add installer scripts and mmwx license patch tooling`（首个提交，已推送 origin/main）
 
 ---
 
@@ -41,6 +41,6 @@
   - `mmwx-patch/out/mmwx-darwin-arm64`（生成物）
   - `mmwx-patch/out/mmwx-linux-amd64`（生成物）
 
-- **Git 提交**：尚未提交。仓库当前没有任何提交，全部文件处于未跟踪状态，按约定不擅自建立首个提交。
+- **Git 提交**：`2155c00 feat(installer): add installer scripts and mmwx license patch tooling`（首个提交，已推送 origin/main）
 
 ---
