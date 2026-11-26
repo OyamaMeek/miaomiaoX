@@ -139,15 +139,14 @@ for a, b in js_pairs:
     ab, bb = a.encode(), b.encode()
     assert len(ab) == len(bb), (len(ab), len(bb))
     n = orig.count(ab)
+    if n != 1:
+        raise SystemExit("expected exactly 1 occurrence, got %d for %r" % (n, a[:40]))
     print("js patch occurrences=%d len=%d : %s" % (n, len(ab), a[:60].replace("\n"," ")))
-    idx = -1
-    while True:
-        idx = orig.find(ab, idx+1)
-        if idx == -1: break
-        data[idx:idx+len(ab)] = bb
-        print("   at file offset 0x%x" % idx)
+    idx = orig.find(ab)
+    data[idx:idx+len(ab)] = bb
+    print("   at file offset 0x%x" % idx)
 
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
 open(OUT,'wb').write(bytes(data))
 os.chmod(OUT, 0o755)
 print("written", OUT, len(data), "bytes; size equal:", len(data)==len(orig))

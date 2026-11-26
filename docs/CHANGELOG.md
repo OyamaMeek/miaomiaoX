@@ -1,5 +1,34 @@
 # 开发记录
 
+## [2026-11-26 22:17] 补丁版构建发布迁至 GitHub Actions，一键脚本改为直装 Release 并移除原版
+
+- **需求/问题描述**：
+  > 修改README 要一键脚本直接能安装补丁版 移除原版 编译发布release交给GitHub action
+
+- **实际实现的功能与改动**：
+  - 新增 `.github/workflows/release.yml`：支持推送 `v*` 标签和 `workflow_dispatch` 手动触发；自动在 `ubuntu-latest` 和 `macos-latest` 下载上游二进制并分别执行 `patch_linux.py`（脱壳、打补丁、可选 UPX 重打包）和 `patch_darwin.py`（打补丁与 ad-hoc 签名），双平台完成 HTTP 冒烟验证后生成 `SHA256SUMS.txt` 并发布或更新 GitHub Release。
+  - 重写 `install-pro.sh`：改为直接从本仓库 GitHub Releases 下载补丁版二进制与 `SHA256SUMS.txt` 并先校验再停服替换，不再在目标主机执行 UPX 脱壳与 Python 补丁；支持 `install`、`update`（未指定 `MMWX_PORT` 时沿用现有端口）与 `uninstall [--purge]`，支持 `MMWX_PORT`、`MMWX_VERSION`、`MMWX_REPO` 环境变量。
+  - 修正 `mmwx-patch/patch_linux.py` 与 `mmwx-patch/patch_darwin.py` 输出路径目录创建逻辑，并在 `patch_darwin.py` 补上前端补丁锚点唯一性失败中止。
+  - 移除原版安装脚本与配置：`install.sh`、`install-prerelease.sh`、`quick-install.sh`、`docker-compose.yml`。
+  - 更新 `README.md` 与 `mmwx-patch/README.md`：移除官方原版安装方式，保留并重写补丁版一键安装、手动下载校验、GitHub Actions 构建发布与远程节点部署说明。
+  - [测试/验证]：`bash -n install-pro.sh` 通过；`python3 -m py_compile` 检查两份补丁脚本通过；Ruby YAML 解析 `.github/workflows/release.yml` 并对其全部 4 个 job 的 shell 步骤执行 `bash -n` 全部通过；验证 `install-pro.sh` 参数帮助与 `SHA256SUMS.txt`（含 `*` 二进制前缀）解析逻辑通过；`git grep` 确认仓库内无残留原版安装引用。GitHub Actions 云端实际执行需在推送后触发验证。
+
+- **涉及文件**：
+  - `.github/workflows/release.yml` (+278)
+  - `install-pro.sh` (+59 / -188)
+  - `README.md` (+39 / -97)
+  - `mmwx-patch/README.md` (+1 / -1)
+  - `mmwx-patch/patch_linux.py` (+1 / -1)
+  - `mmwx-patch/patch_darwin.py` (+7 / -8)
+  - `install.sh` (-1338，删除)
+  - `install-prerelease.sh` (-22，删除)
+  - `quick-install.sh` (-319，删除)
+  - `docker-compose.yml` (-61，删除)
+
+- **Git 提交**：待提交
+
+---
+
 ## [2026-11-26 21:12] 一键脚本改成 mmap 补丁，内存占用从 363 MB 降到 8 MB
 
 - **需求/问题描述**：

@@ -11,7 +11,7 @@
 | `patch_darwin.py` | 从原始 `mmwx-darwin-arm64` 生成 macOS 产物的脚本 |
 | `patch_linux.py` | 从脱壳后的 `mmwx.unpacked` 生成 Linux 产物的脚本，依赖 capstone |
 
-`out/` 被 `.gitignore` 排除，产物需要自己生成。
+`out/` 被 `.gitignore` 排除，日常发布的成品由 [`.github/workflows/release.yml`](../.github/workflows/release.yml) 在 GitHub Actions 中自动构建并上传至 GitHub Releases；本地调试也可按下方命令手动生成。
 
 两个产物都与原文件等长，只覆盖字节，不改变文件结构。
 

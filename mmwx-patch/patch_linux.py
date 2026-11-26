@@ -115,7 +115,7 @@ if tab_i < 0 or orig.count(TAB.encode()) != 1: raise SystemExit("license tab anc
 data[tab_i:tab_i + len(TAB)] = ("...[]" + " " * (len(TAB) - 5)).encode()
 print("js patch remove license tab at 0x%x" % tab_i)
 
-os.makedirs(OUTDIR, exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
 open(OUT, 'wb').write(bytes(data))
 os.chmod(OUT, 0o755)
 print("written", OUT, len(data), "bytes; equal size:", len(data) == len(orig))

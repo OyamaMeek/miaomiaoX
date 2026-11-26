@@ -9,7 +9,7 @@
 
 ## 仓库说明
 
-本仓库分发妙妙屋X 的部署脚本和授权补丁，不包含上游源码。二进制由上游作者发布，`mmwx-patch/` 里的脚本在原始二进制上等长改写字节，去掉许可证校验，让 PRO 功能默认可用。补丁产物体积大（Linux 54 MB、macOS 176 MB），不随仓库分发，按下面「方式 1」在自己机器上生成。
+本仓库分发妙妙屋X 的授权补丁、一键安装脚本以及由 GitHub Actions 自动构建发布的补丁版二进制，不包含上游源码。原始二进制来自上游发布，`mmwx-patch/` 里的脚本在原始二进制上等长改写字节，去掉许可证校验，让 PRO 功能默认可用；打补丁、签名、冒烟测试与发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 完成，成品直接发布在本仓库的 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases)。
 
 补丁版与官方版的差异：
 
@@ -47,47 +47,56 @@ Clash(Meta) / Surge / Loon / Quantumult X / Shadowrocket / SingBox / Stash / Sur
 
 ## 安装部署
 
-### 方式 1：补丁版二进制（本仓库）
+### 一键安装（Linux x86_64）
 
-一条命令完成下载、校验、脱壳、打补丁、安装和 systemd 服务配置。脚本锁定上游 v0.6.3 的 SHA256，版本不符会中止，避免补丁偏移错位：
+一条命令直接从本仓库 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases) 下载已构建好的补丁版二进制、校验 `SHA256SUMS.txt`、安装到 `/usr/local/bin/mmwx` 并配置启动 `systemd` 服务。无需在目标机器上执行 UPX 脱壳或 Python 打补丁：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash
 ```
 
-装完访问 `http://<服务器IP>:12889` 创建管理员账号。环境变量：`MMWX_PORT` 改端口；`MMWX_REPACK=1` 额外把二进制用 UPX 压回约 55 MB，这一步需要 3 GB 以上可用内存，小内存机器会卡死。卸载用 `sudo bash install-pro.sh uninstall [--purge]`。
+安装完成后访问 `http://<服务器IP>:12889` 创建管理员账号。
 
-脚本默认安装未压缩的 187 MB 二进制，跳过 UPX 重新打包，代价只是磁盘占用，启动和运行不受影响。
-
-也可以手动打补丁：
+常用操作：
 
 ```bash
-# 1. 下载官方 Linux 版
-curl -fL -o mmwx-linux-amd64 \
-  https://github.com/iluobei/miaomiaowuX/releases/download/v0.6.3/mmwx-linux-amd64
+# 指定端口安装
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo env MMWX_PORT=12889 bash
 
-# 2. 脱壳并打补丁（需要 upx、python3；patch_linux.py 还依赖 capstone）
-pip3 install --user capstone
-upx -d mmwx-linux-amd64 -o mmwx.unpacked
-python3 mmwx-patch/patch_linux.py mmwx.unpacked mmwx-patched-unpacked
+# 指定 Release 版本安装（默认 latest）
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo env MMWX_VERSION=v0.6.3 bash
 
-# 3. （可选）压回小体积，需要 3 GB 以上可用内存；内存不足就跳过这一步
-upx -9 -o mmwx-patched mmwx-patched-unpacked || cp mmwx-patched-unpacked mmwx-patched
+# 更新到最新补丁版（保留数据、配置与当前端口）
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s update
 
-# 4. 安装
-install -m 755 mmwx-patched /usr/local/bin/mmwx
+# 卸载（保留 /etc/mmwx 数据目录）
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s uninstall
+
+# 卸载并删除全部数据
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s uninstall --purge
 ```
 
-macOS arm64 版走 `mmwx-patch/patch_darwin.py`（不需要 capstone），打完需要重新 ad-hoc 签名：
+### 手动下载补丁版二进制
+
+从本仓库 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases) 下载对应平台的补丁版产物与 `SHA256SUMS.txt`：
 
 ```bash
-python3 mmwx-patch/patch_darwin.py mmwx-darwin-arm64 mmwx-patched
-codesign --force --sign - mmwx-patched
+# Linux x86_64
+curl -fLO https://github.com/OyamaMeek/miaomiaoX/releases/latest/download/mmwx-linux-amd64
+curl -fLO https://github.com/OyamaMeek/miaomiaoX/releases/latest/download/SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
+install -m 755 mmwx-linux-amd64 /usr/local/bin/mmwx
 ```
 
-两个脚本按「输入文件 输出文件」传参，省略时读取 `mmwx-patch/` 目录下的同名文件和 `out/` 输出目录。补丁做了什么、换了版本怎么重新定位，见 [`mmwx-patch/README.md`](mmwx-patch/README.md)。
+```bash
+# macOS arm64（Release 产物已完成 ad-hoc 签名）
+curl -fLO https://github.com/OyamaMeek/miaomiaoX/releases/latest/download/mmwx-darwin-arm64
+chmod +x mmwx-darwin-arm64
+# 若通过浏览器下载被系统隔离，可先解除隔离属性：xattr -d com.apple.quarantine mmwx-darwin-arm64
+./mmwx-darwin-arm64
+```
 
-systemd 单元（本仓库实测部署使用的配置，监听 12889，数据放 `/etc/mmwx/data`）：
+Linux 手动配置 systemd 单元参考（监听 `12889`，数据目录 `/etc/mmwx/data`）：
 
 ```ini
 [Unit]
@@ -111,87 +120,20 @@ WantedBy=multi-user.target
 
 ```bash
 mkdir -p /etc/mmwx/data
+systemctl daemon-reload
 systemctl enable --now mmwx
 ```
 
-用这种方式安装后不要执行 `install.sh update` 或 `reinstall`，它们会从上游拉取官方二进制覆盖 `/usr/local/bin/mmwx`，补丁随之失效。
+### 自动构建与发布（GitHub Actions）
 
-### 方式 2：一键安装（官方原版，含许可证校验）
+补丁版二进制的构建与发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 接管，支持两种触发方式：
 
-```bash
-curl -sL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install.sh | sudo bash
-```
+- 推送 `v*` 标签（例如 `git tag v0.6.3 && git push origin v0.6.3`）自动构建并发布对应 Release。
+- 在 GitHub 仓库的 Actions 页面手动运行 **Build and Release Patched MMWX**（可指定上游版本号 `version`、发布标签 `release_tag` 以及是否用 UPX 压缩 Linux 二进制）。
 
-脚本会依次让你选择：
+工作流会自动下载上游对应版本的 `mmwx-linux-amd64` 与 `mmwx-darwin-arm64`，分别运行 `mmwx-patch/patch_linux.py` 和 `mmwx-patch/patch_darwin.py`，对 Linux 产物进行 UPX 压缩、对 macOS 产物进行 ad-hoc 签名，在双平台启动二进制完成 HTTP 冒烟验证后，生成 `SHA256SUMS.txt` 并发布到 GitHub Releases。
 
-1. **本机安装**或 **Docker Compose 安装**；
-2. **SQLite** 或 **PostgreSQL 18**。
-
-本机 + SQLite 不安装额外数据库；本机 + PostgreSQL 会安装 PostgreSQL 18、创建数据库和账号并写入 `/etc/mmwx/data/database.json`。Docker 使用 Compose 部署，选择 PostgreSQL 时会额外启动 `postgres:18-alpine` 并自动把连接信息交给主控。安装完成后访问 `http://服务器公网IP:12889`。
-
-无人值守安装可设置 `MMWX_INSTALL_METHOD=native|docker` 和 `MMWX_DATABASE_DRIVER=sqlite|postgres`。
-
-安装脚本默认不安装 Agent Guard（`GUARD_REQUIRED=0`），需要时再设 `MMWX_ACTION_GUARD=required`。补丁版不需要 Guard。
-
-更新：
-```bash
-curl -sL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install.sh | sudo bash -s update
-```
-
-切换到最新预发布版本（保留现有配置和数据库）：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install-prerelease.sh | sudo bash
-```
-
-卸载：
-```bash
-curl -sL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install.sh | sudo bash -s uninstall
-```
-
-### 方式 3：手动 Docker Compose 部署
-
-> 默认使用 host 网络模式 — 便于 agent 反向连接、多端口场景,也避免后续新增端口又要改 compose。
->
-> 镜像已内置 Nginx，无需 systemd。使用 host 网络后，主控可直接申请、部署证书并管理 HTTPS；请确保宿主机的 80/443 端口未被其他服务占用。
->
-> 下方镜像是上游官方版（含许可证校验）。要用补丁版，把镜像替换成自己构建的，或改用「方式 1」直接跑二进制。
-
-```bash
-mkdir -p /opt/miaomiaowux && cd /opt/miaomiaowux
-curl -O https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/docker-compose.yml
-
-# SQLite：只启动主控
-docker compose up -d
-
-# PostgreSQL 18：先在 .env 设置 POSTGRES_PASSWORD 及 MMWX_DATABASE_*，再启动 profile
-docker compose --profile postgres up -d
-```
-
-推荐直接使用一键脚本生成 `.env`，避免数据库密码与连接参数不一致。持久化目录为 `data/`、`subscribes/`、`rule_templates/` 与 `postgres-data/`。
-
-#### Docker 开启 HTTPS
-
-1. 确认宿主机 80/443 端口未被占用，并使用上述 host 网络方式启动；
-2. 在「证书管理」添加 DNS 提供商，申请与主控域名匹配的证书；
-3. 将证书部署到主控。系统会生成反向代理配置，并直接启动或重载容器内的 Nginx。
-
-也可以使用宿主机已有的 Nginx/Caddy 反代 `127.0.0.1:12889`。两种方式只选一种，避免争用 80/443。
-
-### 方式 4：二进制部署（官方原版）
-
-从 [Releases](https://github.com/iluobei/miaomiaowuX/releases) 下载对应平台的二进制文件：
-
-```bash
-# Linux
-chmod +x mmwx-linux-amd64
-./mmwx-linux-amd64
-
-# 或指定配置文件
-./mmwx-linux-amd64 -c config.yaml
-```
-
-默认端口 `12889`，访问 `http://服务器IP:12889` 进入初始化向导。
+补丁修改细节、本地手动打补丁步骤及上游升级后的偏移重新定位方法见 [`mmwx-patch/README.md`](mmwx-patch/README.md)。
 
 ### 远程服务器部署
 

@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # 妙妙屋X 补丁版一键安装脚本（Linux x86_64）
+# 直接从 GitHub Releases 下载已构建的补丁版二进制，校验 SHA256 后配置 systemd 服务。
+#
 # 用法：
 #   curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash
-#   sudo bash install-pro.sh uninstall          # 卸载，保留数据
-#   sudo bash install-pro.sh uninstall --purge  # 卸载并删除数据
-# 环境变量：MMWX_PORT（默认 12889）、MMWX_VERSION（默认 v0.6.3）
+#   curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s update
+#   curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s uninstall
+#   curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s uninstall --purge
+#
+# 环境变量：
+#   MMWX_PORT     监听端口（默认 12889；更新时若未显式指定则沿用现有端口）
+#   MMWX_VERSION  Release 标签（默认 latest，例如 v0.6.3）
+#   MMWX_REPO     GitHub 仓库（默认 OyamaMeek/miaomiaoX）
 set -Eeuo pipefail
 
-VERSION="${MMWX_VERSION:-v0.6.3}"
+REPO="${MMWX_REPO:-OyamaMeek/miaomiaoX}"
+VERSION="${MMWX_VERSION:-latest}"
 ASSET="mmwx-linux-amd64"
-ASSET_SHA256="c588b305c719a082edf4ba6aac60cba407762617154eb03019dd712e7edd70ff"
-UPX_VERSION="4.2.4"
+CHECKSUMS_FILE="SHA256SUMS.txt"
 PORT="${MMWX_PORT:-12889}"
 
 BIN_PATH="/usr/local/bin/mmwx"
@@ -32,7 +39,7 @@ require_platform() {
     [ "$(uname -s)" = "Linux" ] || die "本脚本只支持 Linux"
     case "$(uname -m)" in
         x86_64|amd64) ;;
-        *) die "补丁偏移只对 x86_64 有效，当前架构：$(uname -m)" ;;
+        *) die "当前只提供 x86_64 补丁版，当前架构：$(uname -m)" ;;
     esac
     need systemctl || die "需要 systemd"
 }
@@ -40,157 +47,62 @@ require_platform() {
 install_deps() {
     local missing=()
     need curl || missing+=(curl)
-    need tar || missing+=(tar)
-    need python3 || missing+=(python3)
-    need xz || missing+=(xz)
     need sha256sum || missing+=(coreutils)
     [ ${#missing[@]} -eq 0 ] && return 0
     log "安装依赖：${missing[*]}"
     if need apt-get; then
-        local pkgs=()
-        for pkg in "${missing[@]}"; do
-            if [ "$pkg" = "xz" ]; then pkgs+=(xz-utils); else pkgs+=("$pkg"); fi
-        done
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq "${pkgs[@]}" >/dev/null
+        apt-get install -y -qq "${missing[@]}" >/dev/null
     elif need dnf; then
         dnf install -y -q "${missing[@]}" >/dev/null
     elif need yum; then
         yum install -y -q "${missing[@]}" >/dev/null
+    elif need apk; then
+        apk add --no-cache "${missing[@]}" >/dev/null
     else
         die "无法自动安装依赖 ${missing[*]}，请手动安装后重试"
     fi
 }
 
-ensure_upx() {
-    need upx && return 0
-    log "下载 static upx ${UPX_VERSION}"
-    local url="https://github.com/upx/upx/releases/download/v${UPX_VERSION}/upx-${UPX_VERSION}-amd64_linux.tar.xz"
-    curl -fsSL --retry 3 -o "$WORK/upx.tar.xz" "$url" || die "upx 下载失败"
-    tar -xJf "$WORK/upx.tar.xz" -C "$WORK" || die "upx 解压失败"
-    UPX_BIN="$WORK/upx-${UPX_VERSION}-amd64_linux/upx"
-    [ -x "$UPX_BIN" ] || die "upx 解压后未找到可执行文件"
+release_base_url() {
+    if [ "$VERSION" = "latest" ]; then
+        printf 'https://github.com/%s/releases/latest/download' "$REPO"
+    else
+        printf 'https://github.com/%s/releases/download/%s' "$REPO" "$VERSION"
+    fi
 }
 
-write_patcher() {
-    cat > "$WORK/patch_mmwx.py" <<'PY'
-import mmap
-import os
-import shutil
-import sys
+resolve_port() {
+    if [ -z "${MMWX_PORT:-}" ] && [ -f "$UNIT_PATH" ]; then
+        local existing_port
+        existing_port=$(sed -n 's/^Environment=PORT=//p' "$UNIT_PATH" | head -n1)
+        if [ -n "$existing_port" ]; then
+            PORT="$existing_port"
+        fi
+    fi
+}
 
-SRC, OUT = sys.argv[1], sys.argv[2]
-TEXT_OFF_BIAS = 0x1000
+download_and_verify() {
+    local base_url asset_url sums_url expected got
+    base_url=$(release_base_url)
+    asset_url="${base_url}/${ASSET}"
+    sums_url="${base_url}/${CHECKSUMS_FILE}"
 
-STUB_TRUE = bytes.fromhex('b801000000c3')
-STUB_FALSE = bytes.fromhex('31c0c3')
-STUB_LEVEL = bytes.fromhex('b802000000c3')
-STUB_QUOTA = bytes.fromhex('48b840420f0000000000c3')
+    log "下载校验清单：${sums_url}"
+    curl -fsSL --retry 3 -o "$WORK/$CHECKSUMS_FILE" "$sums_url" \
+        || die "下载 ${CHECKSUMS_FILE} 失败（请确认仓库 ${REPO} 已通过 GitHub Actions 发布 ${VERSION} Release）"
 
-BACKEND = [
-    ('HasFeature', 0x1be4d80, STUB_TRUE),
-    ('HasFeatureForDataPlane', 0x1be5000, STUB_TRUE),
-    ('IsValid', 0x1be3ec0, STUB_TRUE),
-    ('CanUsePremiumTheme', 0x1be3f80, STUB_TRUE),
-    ('QuotaEnforced', 0x1be40c0, STUB_FALSE),
-    ('AgentGuardRequired', 0x1be4b60, STUB_FALSE),
-    ('VerificationLevel', 0x1be4940, STUB_LEVEL),
-    ('EffectiveServerQuota', 0x1be4180, STUB_QUOTA),
-    ('EffectiveNodeQuota', 0x1be45c0, STUB_QUOTA),
-    ('EffectiveUserQuota', 0x1be4780, STUB_QUOTA),
-]
+    expected=$(awk -v asset="$ASSET" '$2 == asset || $2 == "*" asset {print $1; exit}' "$WORK/$CHECKSUMS_FILE")
+    [ -n "$expected" ] || die "${CHECKSUMS_FILE} 中未找到 ${ASSET} 的校验和"
 
-PROLOGUES = (b'\x49\x3b\x66', b'\x4c\x8d\x64\x24', b'\x4c\x8d\xa4\x24',
-             b'\x48\x83\xec', b'\x65\x48\x8b\x0c\x25', b'\x4c\x8b\x54\x24')
+    log "下载补丁版二进制（${VERSION}）：${asset_url}"
+    curl -fL --retry 3 --progress-bar -o "$WORK/$ASSET" "$asset_url" \
+        || die "下载失败：${asset_url}"
 
-shutil.copyfile(SRC, OUT)
-handle = open(OUT, 'r+b')
-data = mmap.mmap(handle.fileno(), 0)
-size0 = len(data)
-
-
-def unique(anchor):
-    pos = data.find(anchor)
-    if pos < 0:
-        sys.exit('未找到锚点：%r' % anchor[:40])
-    if data.find(anchor, pos + 1) >= 0:
-        sys.exit('锚点出现多次：%r' % anchor[:40])
-    return pos
-
-for name, entry, stub in BACKEND:
-    off = entry + TEXT_OFF_BIAS
-    head = data[off:off + 8]
-    if not any(head.startswith(p) for p in PROLOGUES):
-        sys.exit('函数入口不像 Go 序言：%s off=0x%x bytes=%s' % (name, off, head.hex()))
-    data[off:off + len(stub)] = stub
-
-def pad(head, total, tail=''):
-    need = total - len(head) - len(tail) - 4
-    if need < 0:
-        sys.exit('替换内容过长：%r' % head[:40])
-    out = head + '/*' + '=' * need + '*/' + tail
-    assert len(out) == total
-    return out
-
-A1 = ("return{'verified':!0x1,'features':[],'quota':zg,'unverifiedClaim':!!_0x163f37?.['valid']"
-      "&&!!_0x372a9e?.['name']&&_0x372a9e['name']!=='TRIAL'&&_0x48257a,'failure':_0x468e99};")
-N1 = ("return{'verified':!0x0,'features':['premium_theme'],'quota':{'servers':0x2710,'nodes':0x2710,"
-      "'users':0x2710},'unverifiedClaim':!0x1,'failure':null")
-A2 = ("return _0xb30743&&_0xb30743['_verified']?_0xb30743['_verified']['features']"
-      "['includes']('premium_theme'):!0x1;")
-A3 = "Un(_0x28bcc4,Hn)['features']['includes'](_0xf882c3)"
-
-pairs = [
-    (A1, N1 + ' ' * (len(A1) - len(N1) - 2) + '};'),
-    (A2, pad('return !0x0', len(A2))),
-    (A3, pad('!0x0', len(A3))),
-]
-
-for old, new in pairs:
-    ob, nb = old.encode(), new.encode()
-    assert len(ob) == len(nb)
-    idx = unique(ob)
-    data[idx:idx + len(ob)] = nb
-
-OS_START = 'function OS('
-OS_END = "const zg={'servers':0x1,'nodes':0x5,'users':0x3}"
-OS_CODE = ("function OS(){const _0x1c0de9={'features':['premium_theme'],'max_servers':0x2710,"
-           "'max_nodes':0x2710,'max_users':0x2710,'plan_name':'PRO','plan_display_name':'PRO',"
-           "'paid':!0x0,'license_expires_at':'2099-12-31T00:00:00Z'};"
-           "return{'ok':!0x0,'verified':{'claims':_0x1c0de9,'hasFeature':_0x2e7b75=>"
-           "_0x1c0de9['features']['includes'](_0x2e7b75)??!0x1}};}")
-i, j = unique(OS_START.encode()), unique(OS_END.encode())
-if j <= i:
-    sys.exit('未找到前端签名校验区间')
-region = data[i:j]
-if region.count(b'function ') != 1 or b'*/' in region:
-    sys.exit('前端签名校验区间结构不符合预期')
-data[i:j] = pad(OS_CODE, len(region)).encode()
-
-NK_START, NK_END = 'function nk(', '}function ok('
-NK_CODE = ("function nk(_0xc13daf='user',_0x4d3a80=!0x0,_0x5d427a){"
-           "return{'valid':!0x0,'name':'','displayName':'','nameMode':'both','planName':''};}")
-i, j = unique(NK_START.encode()), unique(NK_END.encode())
-if j <= i:
-    sys.exit('未找到许可证徽章函数')
-region = data[i:j + 1]
-if region.count(b'function ') != 1 or b'*/' in region:
-    sys.exit('许可证徽章函数结构不符合预期')
-data[i:j + 1] = pad(NK_CODE, len(region)).encode()
-
-TAB = "{'value':'license','labelKey':'tabs.license'}"
-k = unique(TAB.encode())
-data[k:k + len(TAB)] = ('...[]' + ' ' * (len(TAB) - 5)).encode()
-
-if len(data) != size0:
-    sys.exit('补丁改变了文件长度')
-data.flush()
-data.close()
-handle.close()
-os.chmod(OUT, 0o755)
-print('后端桩 10 处、前端 6 处改写完成，输出 %s（%d 字节）' % (OUT, len(data)))
-PY
+    got=$(sha256sum "$WORK/$ASSET" | awk '{print $1}')
+    [ "$got" = "$expected" ] || die "SHA256 校验失败：期望 ${expected:0:16}…，实际 ${got:0:16}…"
+    log "SHA256 校验通过（${got:0:16}…）"
 }
 
 stop_existing() {
@@ -208,47 +120,9 @@ backup_binary() {
     fi
 }
 
-download_asset() {
-    local url="https://github.com/iluobei/miaomiaowuX/releases/download/${VERSION}/${ASSET}"
-    log "下载官方 ${VERSION} 二进制（约 54 MB）"
-    curl -fL --retry 3 --progress-bar -o "$WORK/$ASSET" "$url" || die "下载失败：$url"
-    local got
-    got=$(sha256sum "$WORK/$ASSET" | awk '{print $1}')
-    [ "$got" = "$ASSET_SHA256" ] || die "校验失败：期望 ${ASSET_SHA256:0:16}…，实际 ${got:0:16}…（版本不匹配？检查 MMWX_VERSION）"
-    log "SHA256 校验通过"
-}
-
-build_patched() {
-    log "脱壳"
-    "$UPX_BIN" -d "$WORK/$ASSET" -o "$WORK/mmwx.unpacked" >/dev/null || die "UPX 脱壳失败"
-    log "打补丁"
-    python3 "$WORK/patch_mmwx.py" "$WORK/mmwx.unpacked" "$WORK/mmwx.patched" || die "补丁失败"
-
-    if [ "${MMWX_REPACK:-0}" != "1" ]; then
-        log "使用未压缩二进制（约 187 MB）；需要压缩体积时设 MMWX_REPACK=1"
-        mv "$WORK/mmwx.patched" "$WORK/mmwx-final"
-        return 0
-    fi
-
-    local avail_mb
-    avail_mb=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
-    if [ "${avail_mb:-0}" -lt 3000 ]; then
-        warn "可用内存 ${avail_mb} MB 不足 3000 MB，跳过重新打包"
-        mv "$WORK/mmwx.patched" "$WORK/mmwx-final"
-        return 0
-    fi
-
-    log "重新打包（UPX -9，需要数分钟且占用大量内存）"
-    if "$UPX_BIN" -9 -o "$WORK/mmwx-final" "$WORK/mmwx.patched" >/dev/null 2>&1; then
-        return 0
-    fi
-    warn "重新打包失败，改用未压缩二进制"
-    mv "$WORK/mmwx.patched" "$WORK/mmwx-final"
-}
-
 install_service() {
     log "安装到 $BIN_PATH"
-    install -m 755 "$WORK/mmwx-final" "$BIN_PATH"
+    install -m 755 "$WORK/$ASSET" "$BIN_PATH"
     mkdir -p "$DATA_DIR"
 
     cat > "$UNIT_PATH" <<EOF
@@ -296,21 +170,20 @@ verify_service() {
 do_install() {
     require_root
     require_platform
-    WORK=$(mktemp -d)
+    resolve_port
+    WORK=$(mktemp -d /var/tmp/mmwx-install.XXXXXXXX)
     trap 'rm -rf "$WORK"' EXIT
     local free_mb
     free_mb=$(df -Pm "$WORK" | awk 'NR==2{print $4}')
-    [ "${free_mb:-0}" -ge 1500 ] || die "磁盘可用空间不足（${free_mb} MB，需要 1500 MB）"
+    [ "${free_mb:-0}" -ge 200 ] || die "磁盘可用空间不足（${free_mb} MB，需要至少 200 MB）"
+
     install_deps
-    ensure_upx
-    UPX_BIN="${UPX_BIN:-$(command -v upx)}"
-    write_patcher
+    download_and_verify
     stop_existing
     backup_binary
-    download_asset
-    build_patched
     install_service
     verify_service || true
+
     cat <<EOF
 
 安装完成。
@@ -318,11 +191,9 @@ do_install() {
   面板地址   http://<服务器IP>:${PORT}
   数据目录   ${DATA_DIR}
   服务管理   systemctl status/restart/stop mmwx
-  卸载       sudo bash install-pro.sh uninstall [--purge]
+  更新       curl -fsSL https://raw.githubusercontent.com/${REPO}/main/install-pro.sh | sudo bash -s update
+  卸载       curl -fsSL https://raw.githubusercontent.com/${REPO}/main/install-pro.sh | sudo bash -s uninstall
   日志       journalctl -u mmwx -f
-
-补丁版不含许可证校验。不要执行 install.sh update 或 reinstall，
-它们会拉取官方二进制覆盖 ${BIN_PATH}。
 EOF
 }
 
@@ -344,7 +215,7 @@ do_uninstall() {
 }
 
 case "${1:-install}" in
-    install) do_install ;;
+    install|update) do_install ;;
     uninstall) do_uninstall "${2:-}" ;;
-    *) echo "用法：$0 [install|uninstall [--purge]]"; exit 1 ;;
+    *) echo "用法：$0 [install|update|uninstall [--purge]]"; exit 1 ;;
 esac

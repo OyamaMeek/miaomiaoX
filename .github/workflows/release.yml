@@ -1,0 +1,278 @@
+name: Build and Release Patched MMWX
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '上游 miaomiaowuX 版本号（例如 v0.6.3）'
+        required: true
+        default: 'v0.6.3'
+      release_tag:
+        description: '本仓库发布标签（留空则与上游版本号相同）'
+        required: false
+        default: ''
+      repack_linux:
+        description: '使用 UPX 重新压缩 Linux 二进制（约 55 MB；关闭则发布未压缩约 187 MB）'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      upstream_version: ${{ steps.vars.outputs.upstream_version }}
+      release_tag: ${{ steps.vars.outputs.release_tag }}
+      repack_linux: ${{ steps.vars.outputs.repack_linux }}
+    steps:
+      - name: Resolve build parameters
+        id: vars
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_REPACK: ${{ inputs.repack_linux }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            UPSTREAM_VERSION="$INPUT_VERSION"
+            RELEASE_TAG="${INPUT_RELEASE_TAG:-$INPUT_VERSION}"
+            REPACK_LINUX="$INPUT_REPACK"
+          else
+            RELEASE_TAG="$REF_NAME"
+            UPSTREAM_VERSION="${REF_NAME%%-pro*}"
+            REPACK_LINUX="true"
+          fi
+
+          echo "upstream_version=${UPSTREAM_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "repack_linux=${REPACK_LINUX}" >> "$GITHUB_OUTPUT"
+          echo "Resolved: upstream=${UPSTREAM_VERSION}, tag=${RELEASE_TAG}, repack_linux=${REPACK_LINUX}"
+
+  build-linux:
+    needs: resolve
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM_REPO: iluobei/miaomiaowuX
+      UPSTREAM_VERSION: ${{ needs.resolve.outputs.upstream_version }}
+      REPACK_LINUX: ${{ needs.resolve.outputs.repack_linux }}
+      UPX_VERSION: 4.2.4
+      LINUX_V063_SHA256: c588b305c719a082edf4ba6aac60cba407762617154eb03019dd712e7edd70ff
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Python dependencies
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet capstone
+
+      - name: Download UPX
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            -o "$RUNNER_TEMP/upx.tar.xz" \
+            "https://github.com/upx/upx/releases/download/v${UPX_VERSION}/upx-${UPX_VERSION}-amd64_linux.tar.xz"
+          tar -xJf "$RUNNER_TEMP/upx.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/upx-${UPX_VERSION}-amd64_linux" >> "$GITHUB_PATH"
+
+      - name: Download and verify upstream Linux binary
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/work" dist
+          curl -fL --retry 3 \
+            -o "$RUNNER_TEMP/work/mmwx-linux-amd64" \
+            "https://github.com/${UPSTREAM_REPO}/releases/download/${UPSTREAM_VERSION}/mmwx-linux-amd64"
+          GOT_SHA=$(sha256sum "$RUNNER_TEMP/work/mmwx-linux-amd64" | awk '{print $1}')
+          echo "Upstream mmwx-linux-amd64 SHA256: ${GOT_SHA}"
+          if [ "$UPSTREAM_VERSION" = "v0.6.3" ] && [ "$GOT_SHA" != "$LINUX_V063_SHA256" ]; then
+            echo "::error::Upstream v0.6.3 SHA256 mismatch: expected ${LINUX_V063_SHA256}, got ${GOT_SHA}"
+            exit 1
+          fi
+
+      - name: Unpack, patch, and repack Linux binary
+        run: |
+          set -euo pipefail
+          upx -d "$RUNNER_TEMP/work/mmwx-linux-amd64" -o "$RUNNER_TEMP/work/mmwx.unpacked"
+          "$RUNNER_TEMP/venv/bin/python" mmwx-patch/patch_linux.py \
+            "$RUNNER_TEMP/work/mmwx.unpacked" \
+            "$RUNNER_TEMP/work/mmwx-patched-unpacked"
+          if [ "$REPACK_LINUX" = "true" ]; then
+            upx -9 --lzma -o dist/mmwx-linux-amd64 "$RUNNER_TEMP/work/mmwx-patched-unpacked"
+            upx -t dist/mmwx-linux-amd64
+          else
+            mv "$RUNNER_TEMP/work/mmwx-patched-unpacked" dist/mmwx-linux-amd64
+          fi
+          chmod +x dist/mmwx-linux-amd64
+          ls -lh dist/mmwx-linux-amd64
+
+      - name: Smoke test Linux binary
+        run: |
+          set -euo pipefail
+          DATA_DIR="$RUNNER_TEMP/smoke-data"
+          mkdir -p "$DATA_DIR"
+          PORT=12889 MMWX_DATA_DIR="$DATA_DIR" LOG_LEVEL=info ./dist/mmwx-linux-amd64 >"$RUNNER_TEMP/mmwx.log" 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT
+
+          READY=0
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:12889/"; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat "$RUNNER_TEMP/mmwx.log"
+            echo "::error::Linux patched binary failed to start within 30s"
+            exit 1
+          fi
+
+          BADGE=$(curl -fsS "http://127.0.0.1:12889/api/public/license-badge")
+          echo "license-badge response: ${BADGE}"
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mmwx-linux-amd64
+          path: dist/mmwx-linux-amd64
+          if-no-files-found: error
+
+  build-darwin:
+    needs: resolve
+    runs-on: macos-latest
+    env:
+      UPSTREAM_REPO: iluobei/miaomiaowuX
+      UPSTREAM_VERSION: ${{ needs.resolve.outputs.upstream_version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download upstream macOS binary
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/work" dist
+          curl -fL --retry 3 \
+            -o "$RUNNER_TEMP/work/mmwx-darwin-arm64" \
+            "https://github.com/${UPSTREAM_REPO}/releases/download/${UPSTREAM_VERSION}/mmwx-darwin-arm64"
+          shasum -a 256 "$RUNNER_TEMP/work/mmwx-darwin-arm64"
+
+      - name: Patch and ad-hoc sign macOS binary
+        run: |
+          set -euo pipefail
+          python3 mmwx-patch/patch_darwin.py \
+            "$RUNNER_TEMP/work/mmwx-darwin-arm64" \
+            dist/mmwx-darwin-arm64
+          codesign --force --sign - dist/mmwx-darwin-arm64
+          codesign --verify --verbose dist/mmwx-darwin-arm64
+          chmod +x dist/mmwx-darwin-arm64
+          ls -lh dist/mmwx-darwin-arm64
+
+      - name: Smoke test macOS binary
+        run: |
+          set -euo pipefail
+          DATA_DIR="$RUNNER_TEMP/smoke-data"
+          mkdir -p "$DATA_DIR"
+          PORT=12889 MMWX_DATA_DIR="$DATA_DIR" LOG_LEVEL=info ./dist/mmwx-darwin-arm64 >"$RUNNER_TEMP/mmwx.log" 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT
+
+          READY=0
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:12889/"; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat "$RUNNER_TEMP/mmwx.log"
+            echo "::error::macOS patched binary failed to start within 30s"
+            exit 1
+          fi
+
+          BADGE=$(curl -fsS "http://127.0.0.1:12889/api/public/license-badge")
+          echo "license-badge response: ${BADGE}"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mmwx-darwin-arm64
+          path: dist/mmwx-darwin-arm64
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, build-linux, build-darwin]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      UPSTREAM_VERSION: ${{ needs.resolve.outputs.upstream_version }}
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS and release notes
+        run: |
+          set -euo pipefail
+          cd release-assets
+          chmod +x mmwx-linux-amd64 mmwx-darwin-arm64
+          sha256sum mmwx-linux-amd64 mmwx-darwin-arm64 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          cat > ../release-notes.md <<EOF
+          基于上游 \`iluobei/miaomiaowuX\` \`${UPSTREAM_VERSION}\` 由 GitHub Actions 自动打补丁、冒烟验证并发布的 PRO 补丁版二进制。
+
+          ### 补丁内容
+          - 移除后端许可证校验与配额拦截，所有 PRO 功能默认开启
+          - 移除系统设置中的「许可证」标签页与界面 TRIAL 徽章
+          - 不要求安装 Agent Guard
+
+          ### Linux x86_64 一键安装
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install-pro.sh | sudo bash
+          \`\`\`
+
+          指定此版本安装：
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/install-pro.sh | sudo env MMWX_VERSION=${RELEASE_TAG} bash
+          \`\`\`
+
+          ### 校验和（SHA256）
+          \`\`\`
+          $(cat SHA256SUMS.txt)
+          \`\`\`
+          EOF
+
+      - name: Publish GitHub Release
+        run: |
+          set -euo pipefail
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" release-assets/* --clobber
+            gh release edit "${RELEASE_TAG}" \
+              --title "妙妙屋X ${RELEASE_TAG} (PRO 补丁版)" \
+              --notes-file release-notes.md
+          else
+            gh release create "${RELEASE_TAG}" release-assets/* \
+              --target "${GITHUB_SHA}" \
+              --title "妙妙屋X ${RELEASE_TAG} (PRO 补丁版)" \
+              --notes-file release-notes.md
+          fi
