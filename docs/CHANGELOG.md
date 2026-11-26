@@ -15,7 +15,7 @@
   - `.github/workflows/release.yml` (+13 / -2)
   - `README.md` (+3 / -2)
 
-- **Git 提交**：待提交
+- **Git 提交**：`e1956e4 feat(ci): auto-trigger release workflow on main push`
 
 ---
 
