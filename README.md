@@ -7,6 +7,21 @@
 
 妙妙屋X 是 [妙妙屋](https://github.com/iluobei/miaomiaowu) 的增强版本，在原有 Clash 订阅管理基础上，新增 Xray 多服务器管理、远程节点部署、流量监控、证书管理等功能。支持主控/子服务器架构，通过 [mmw-agent](https://github.com/iluobei/mmw-agent) 实现远程服务器的统一管理。
 
+## 仓库说明
+
+本仓库分发妙妙屋X 的部署脚本和授权补丁，不包含上游源码。二进制由上游作者发布，`mmwx-patch/` 里的脚本在原始二进制上等长改写字节，去掉许可证校验，让 PRO 功能默认可用。补丁产物体积大（Linux 54 MB、macOS 176 MB），不随仓库分发，按下面「方式 1」在自己机器上生成。
+
+补丁版与官方版的差异：
+
+| 项目 | 官方版 | 本仓库补丁版 |
+| --- | --- | --- |
+| 许可证校验 | 需要 license key 并联网校验签名 | 无校验，启动即为 PRO |
+| 系统设置「许可证」 | 存在该标签 | 已移除 |
+| PRO 功能（自定义品牌、内联 Xray、分享服务器、节点测速、限速器、高级主题等） | 按许可证签发的特性开放 | 全部开放 |
+| 服务器 / 节点 / 用户上限 | 按许可证配额限制 | 1,000,000，且不强制拦截 |
+| 需不需要 Agent Guard | 可配置为必需 | 不再要求 |
+| 其余功能与界面 | — | 与官方版一致 |
+
 ## 功能特性
 
 ### Xray 服务器管理（新增）
@@ -32,7 +47,64 @@ Clash(Meta) / Surge / Loon / Quantumult X / Shadowrocket / SingBox / Stash / Sur
 
 ## 安装部署
 
-### 方式 1：一键安装（推荐）
+### 方式 1：补丁版二进制（本仓库）
+
+先取上游发布的原始二进制，再在本地打补丁：
+
+```bash
+# 1. 下载官方 Linux 版
+curl -fL -o mmwx-linux-amd64 \
+  https://github.com/iluobei/miaomiaowuX/releases/download/v0.6.3/mmwx-linux-amd64
+
+# 2. 脱壳并打补丁（需要 upx、python3；patch_linux.py 还依赖 capstone）
+pip3 install --user capstone
+upx -d mmwx-linux-amd64 -o mmwx.unpacked
+python3 mmwx-patch/patch_linux.py mmwx.unpacked mmwx-patched-unpacked
+upx -9 --lzma -o mmwx-patched mmwx-patched-unpacked
+
+# 3. 安装
+install -m 755 mmwx-patched /usr/local/bin/mmwx
+```
+
+macOS arm64 版走 `mmwx-patch/patch_darwin.py`（不需要 capstone），打完需要重新 ad-hoc 签名：
+
+```bash
+python3 mmwx-patch/patch_darwin.py mmwx-darwin-arm64 mmwx-patched
+codesign --force --sign - mmwx-patched
+```
+
+两个脚本按「输入文件 输出文件」传参，省略时读取 `mmwx-patch/` 目录下的同名文件和 `out/` 输出目录。补丁做了什么、换了版本怎么重新定位，见 [`mmwx-patch/README.md`](mmwx-patch/README.md)。
+
+systemd 单元（本仓库实测部署使用的配置，监听 12889，数据放 `/etc/mmwx/data`）：
+
+```ini
+[Unit]
+Description=MMWX
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/etc/mmwx
+ExecStart=/usr/local/bin/mmwx
+Restart=always
+Environment=PORT=12889
+Environment=MMWX_DATA_DIR=/etc/mmwx/data
+Environment=LOG_LEVEL=info
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+mkdir -p /etc/mmwx/data
+systemctl enable --now mmwx
+```
+
+用这种方式安装后不要执行 `install.sh update` 或 `reinstall`，它们会从上游拉取官方二进制覆盖 `/usr/local/bin/mmwx`，补丁随之失效。
+
+### 方式 2：一键安装（官方原版，含许可证校验）
 
 ```bash
 curl -sL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install.sh | sudo bash
@@ -46,6 +118,8 @@ curl -sL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install.sh |
 本机 + SQLite 不安装额外数据库；本机 + PostgreSQL 会安装 PostgreSQL 18、创建数据库和账号并写入 `/etc/mmwx/data/database.json`。Docker 使用 Compose 部署，选择 PostgreSQL 时会额外启动 `postgres:18-alpine` 并自动把连接信息交给主控。安装完成后访问 `http://服务器公网IP:12889`。
 
 无人值守安装可设置 `MMWX_INSTALL_METHOD=native|docker` 和 `MMWX_DATABASE_DRIVER=sqlite|postgres`。
+
+安装脚本默认不安装 Agent Guard（`GUARD_REQUIRED=0`），需要时再设 `MMWX_ACTION_GUARD=required`。补丁版不需要 Guard。
 
 更新：
 ```bash
@@ -63,11 +137,13 @@ curl -fsSL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install-pr
 curl -sL https://raw.githubusercontent.com/iluobei/miaomiaowuX/main/install.sh | sudo bash -s uninstall
 ```
 
-### 方式 2：手动 Docker Compose 部署
+### 方式 3：手动 Docker Compose 部署
 
 > 默认使用 host 网络模式 — 便于 agent 反向连接、多端口场景,也避免后续新增端口又要改 compose。
 >
 > 镜像已内置 Nginx，无需 systemd。使用 host 网络后，主控可直接申请、部署证书并管理 HTTPS；请确保宿主机的 80/443 端口未被其他服务占用。
+>
+> 下方镜像是上游官方版（含许可证校验）。要用补丁版，把镜像替换成自己构建的，或改用「方式 1」直接跑二进制。
 
 ```bash
 mkdir -p /opt/miaomiaowux && cd /opt/miaomiaowux
@@ -90,7 +166,7 @@ docker compose --profile postgres up -d
 
 也可以使用宿主机已有的 Nginx/Caddy 反代 `127.0.0.1:12889`。两种方式只选一种，避免争用 80/443。
 
-### 方式 3：二进制部署
+### 方式 4：二进制部署（官方原版）
 
 从 [Releases](https://github.com/iluobei/miaomiaowuX/releases) 下载对应平台的二进制文件：
 
@@ -151,7 +227,7 @@ chmod +x mmwx-linux-amd64
 | `appearance` | object | `theme`、`color_mode`、`revision` |
 | `block_login` | boolean | 是否禁止访问原登录页 |
 | `show_name` / `show_globe` | boolean | 名称与 3D 地球展示开关 |
-| `license_badge` | object | 可选许可证 `name`、`display_name` |
+| `license_badge` | object | 可选许可证 `name`、`display_name`；补丁版不返回该字段 |
 | `servers` | array | 展示服务器列表 |
 
 `servers[]` 字段：
@@ -219,6 +295,7 @@ connection_mode: "auto"   # auto | websocket | http | pull
 ## ⚠️ 免责声明
 
 - 本程序仅供学习交流使用，请勿用于非法用途
+- 补丁仅用于自有服务器部署与安全研究，请自行承担部署责任，不要二次分发
 - 使用本程序需遵守当地法律法规
 - 作者不对使用者的任何行为承担责任
 
@@ -999,9 +1076,10 @@ connection_mode: "auto"   # auto | websocket | http | pull
 
 ## 许可证
 
-MIT License
+- 妙妙屋X 程序本体（二进制、安装脚本、前端资源）版权归 [iluobei](https://github.com/iluobei) 所有，按上游的 Miaomiaowu X Source Available License 发布，本仓库不做任何再授权。
+- 本仓库新增的 `mmwx-patch/` 脚本与文档用于自有部署，不构成对上游程序的授权变更。
 
 ## 联系方式
 
-- 问题反馈：[GitHub Issues](https://github.com/iluobei/miaomiaowuX/issues)
-- 功能建议：[GitHub Discussions](https://github.com/iluobei/miaomiaowuX/discussions)
+- 本仓库问题与补丁反馈：[GitHub Issues](https://github.com/OyamaMeek/miaomiaoX/issues)
+- 上游项目：[iluobei/miaomiaowuX](https://github.com/iluobei/miaomiaowuX)

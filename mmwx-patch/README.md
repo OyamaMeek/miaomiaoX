@@ -8,8 +8,10 @@
 | --- | --- |
 | `out/mmwx-darwin-arm64` | macOS arm64，已打补丁，运行前需 `codesign --force --sign - <file>` |
 | `out/mmwx-linux-amd64` | Linux x86-64，已打补丁并 UPX 重新打包 |
-| `patch_darwin.py` | 从原始 `mmwx-darwin-arm64` 生成上表 macOS 产物的脚本 |
-| `patch_linux.py` | 从脱壳后的 `mmwx.unpacked` 生成 Linux 产物的脚本 |
+| `patch_darwin.py` | 从原始 `mmwx-darwin-arm64` 生成 macOS 产物的脚本 |
+| `patch_linux.py` | 从脱壳后的 `mmwx.unpacked` 生成 Linux 产物的脚本，依赖 capstone |
+
+`out/` 被 `.gitignore` 排除，产物需要自己生成。
 
 两个产物都与原文件等长，只覆盖字节，不改变文件结构。
 
@@ -65,16 +67,17 @@ x86-64 桩字节：`b8 01 00 00 00 c3` / `31 c0 c3` / `b8 02 00 00 00 c3` / `48 
 
 ```bash
 # macOS
-python3 patch_darwin.py
+python3 patch_darwin.py mmwx-darwin-arm64 out/mmwx-darwin-arm64
 codesign --force --sign - out/mmwx-darwin-arm64
 
 # Linux
+pip3 install --user capstone
 upx -d mmwx-linux-amd64 -o mmwx.unpacked   # 原始包是 UPX 加壳的
-python3 patch_linux.py                      # 读 mmwx.unpacked，输出 out/mmwx-linux-amd64-unpacked
+python3 patch_linux.py mmwx.unpacked out/mmwx-linux-amd64-unpacked
 upx -9 --lzma -o out/mmwx-linux-amd64 out/mmwx-linux-amd64-unpacked
 ```
 
-两个脚本里的路径常量写在文件顶部，改一下 SRC 即可。
+两个脚本按 `输入文件 输出文件` 传参，省略时用 `mmwx-patch/` 下的同名文件输入、`out/` 目录输出。
 
 ## 定位方法（换版本时怎么找）
 
