@@ -1,20 +1,6 @@
-# 妙妙屋X - Xray 服务器管理与订阅拼车系统
+# MMWX - Xray 服务器管理与订阅管理系统
 
-妙妙屋X 是一款 Xray 服务器管理与订阅拼车系统，在 Clash 订阅管理基础上提供 Xray 多服务器管理、远程节点部署、流量监控、证书管理等功能。支持主控/子服务器架构，通过 `mmw-agent` 实现远程服务器的统一管理。
-
-## 仓库说明
-
-本仓库提供妙妙屋X 补丁版的一键安装脚本、二进制补丁工具以及由 GitHub Actions 自动构建发布的成品。`mmwx-patch/` 中的脚本对二进制进行等长字节改写，移除许可证校验并默认开启全部 PRO 功能；构建、签名、冒烟验证与发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 完成，成品直接发布在本仓库的 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases)。
-
-补丁版特性：
-
-| 项目 | 补丁版行为 |
-| --- | --- |
-| 许可证校验 | 无校验，启动即为 PRO |
-| 系统设置「许可证」 | 已移除 |
-| PRO 功能（自定义品牌、内联 Xray、分享服务器、节点测速、限速器、高级主题等） | 全部开放 |
-| 服务器 / 节点 / 用户上限 | 1,000,000，且不强制拦截 |
-| Agent Guard | 不再要求 |
+MMWX 是一款 Xray 服务器管理与订阅管理系统，在 Clash 订阅管理基础上提供 Xray 多服务器管理、远程节点部署、流量监控、证书管理与独立探针等功能。系统采用主控与子服务器架构，通过 `mmw-agent` 统一管理远程服务器。
 
 ## 功能特性
 
@@ -23,7 +9,7 @@
 - 🔌 远程连接 - WebSocket / HTTP / Pull 三种连接模式，自动回退
 - 📊 实时流量 - 各服务器流量统计与实时速度监控
 - 🔧 远程配置 - 在线管理远程服务器的 Xray/Nginx 配置
-- 📡 入站/出站管理 - 可视化管理 Xray 入站、出站、路由规则
+- 📡 入站/出站管理 - 可视化管理 Xray 入站、出站与路由规则
 - 🔐 证书管理 - ACME 自动申请/续期 SSL 证书，支持多种 DNS 提供商
 - 🚀 一键部署 - 远程服务器一键安装 Xray + Nginx + Agent
 - 📦 套餐管理 - 用户套餐与流量限额管理
@@ -32,9 +18,9 @@
 ### 订阅管理
 - 📊 流量监控 - 支持 Xray 流量采集与外部订阅流量聚合统计
 - 📈 历史流量 - 30 天流量使用趋势图表
-- 📦 节点管理 - 导入个人节点或机场节点，支持批量操作
-- 👥 用户管理 - 管理员/普通用户角色区分，订阅权限管理
-- 🌓 主题切换 - 支持亮色/暗色模式
+- 📦 节点管理 - 导入个人节点或机场节点，支持批量操作、节点测速与限速策略
+- 👥 用户管理 - 管理员与普通用户角色区分、订阅权限管理及服务器分享
+- 🎨 外观与品牌 - 支持自定义品牌、亮色/暗色模式与多套界面主题
 
 ### 支持的客户端格式
 Clash(Meta) / Surge / Loon / Quantumult X / Shadowrocket / SingBox / Stash / Surfboard / V2Ray / Egern
@@ -43,7 +29,7 @@ Clash(Meta) / Surge / Loon / Quantumult X / Shadowrocket / SingBox / Stash / Sur
 
 ### 一键安装（Linux x86_64）
 
-一条命令直接从本仓库 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases) 下载已构建好的补丁版二进制、校验 `SHA256SUMS.txt`、安装到 `/usr/local/bin/mmwx` 并配置启动 `systemd` 服务。无需在目标机器上执行 UPX 脱壳或 Python 打补丁：
+从 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases) 下载预编译二进制、校验 `SHA256SUMS.txt`、安装到 `/usr/local/bin/mmwx` 并配置启动 `systemd` 服务：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash
@@ -60,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pr
 # 指定 Release 版本安装（默认 latest）
 curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo env MMWX_VERSION=v0.6.3 bash
 
-# 更新到最新补丁版（保留数据、配置与当前端口）
+# 更新到最新版本（保留数据、配置与当前端口）
 curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s update
 
 # 卸载（保留 /etc/mmwx 数据目录）
@@ -70,9 +56,9 @@ curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pr
 curl -fsSL https://raw.githubusercontent.com/OyamaMeek/miaomiaoX/main/install-pro.sh | sudo bash -s uninstall --purge
 ```
 
-### 手动下载补丁版二进制
+### 手动下载二进制
 
-从本仓库 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases) 下载对应平台的补丁版产物与 `SHA256SUMS.txt`：
+从 [Releases](https://github.com/OyamaMeek/miaomiaoX/releases) 下载对应平台的二进制文件与 `SHA256SUMS.txt`：
 
 ```bash
 # Linux x86_64
@@ -90,7 +76,7 @@ chmod +x mmwx-darwin-arm64
 ./mmwx-darwin-arm64
 ```
 
-Linux 手动配置 systemd 单元参考（监听 `12889`，数据目录 `/etc/mmwx/data`）：
+Linux 手动配置 `systemd` 单元参考（监听 `12889`，数据目录 `/etc/mmwx/data`）：
 
 ```ini
 [Unit]
@@ -118,38 +104,21 @@ systemctl daemon-reload
 systemctl enable --now mmwx
 ```
 
-### 自动构建与发布（GitHub Actions）
-
-补丁版二进制的构建与发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 自动执行，支持三种触发方式：
-
-- 推送到 `main` 分支且改动涉及 `mmwx-patch/**` 或 `.github/workflows/release.yml` 时，自动按默认版本（`v0.6.3`）构建并创建或更新 Release。
-- 推送 `v*` 标签（例如 `git tag v0.6.3 && git push origin v0.6.3`）自动构建并发布对应标签的 Release。
-- 在 GitHub 仓库的 Actions 页面手动运行 **Build and Release Patched MMWX**（可指定版本号 `version`、发布标签 `release_tag` 以及是否用 UPX 压缩 Linux 二进制）。
-
-工作流会自动下载对应版本的 `mmwx-linux-amd64` 与 `mmwx-darwin-arm64`，分别运行 `mmwx-patch/patch_linux.py` 和 `mmwx-patch/patch_darwin.py`，对 Linux 产物进行 UPX 压缩、对 macOS 产物进行 ad-hoc 签名，在双平台启动二进制完成 HTTP 冒烟验证后，生成 `SHA256SUMS.txt` 并发布到 GitHub Releases。
-
-补丁修改细节、本地手动打补丁步骤及版本升级后的偏移重新定位方法见 [`mmwx-patch/README.md`](mmwx-patch/README.md)。
-
 ### 远程服务器部署
 
 在主控面板添加远程服务器后，会生成一键安装命令，在远程服务器上执行即可自动安装 `mmw-agent` 并连接到主控。
 
 ## 架构
 
-```
-┌─────────────────────────────────────────┐
-│           妙妙屋X (主控)                 │
-│                                         │
-│  订阅管理 / Xray管理 / 证书管理 / 用户管理 │
-│  流量统计 / 套餐管理 / 节点同步           │
-└────────────────┬────────────────────────┘
-                 │ WebSocket / HTTP / Pull
-    ┌────────────┼────────────┐
-    ▼            ▼            ▼
-┌────────┐  ┌────────┐  ┌────────┐
-│ Agent1 │  │ Agent2 │  │ Agent3 │
-│ (Xray) │  │ (Xray) │  │ (Xray) │
-└────────┘  └────────┘  └────────┘
+```mermaid
+flowchart TD
+    Master["MMWX 主控：订阅管理 / Xray 管理 / 证书管理 / 用户管理 / 流量统计 / 套餐管理 / 节点同步"]
+    A1["Agent 1 (Xray)"]
+    A2["Agent 2 (Xray)"]
+    A3["Agent 3 (Xray)"]
+    Master -->|"WebSocket / HTTP / Pull"| A1
+    Master -->|"WebSocket / HTTP / Pull"| A2
+    Master -->|"WebSocket / HTTP / Pull"| A3
 ```
 
 ## 探针 API
@@ -176,7 +145,6 @@ systemctl enable --now mmwx
 | `appearance` | object | `theme`、`color_mode`、`revision` |
 | `block_login` | boolean | 是否禁止访问原登录页 |
 | `show_name` / `show_globe` | boolean | 名称与 3D 地球展示开关 |
-| `license_badge` | object | 可选许可证 `name`、`display_name`；补丁版不返回该字段 |
 | `servers` | array | 展示服务器列表 |
 
 `servers[]` 字段：
@@ -235,18 +203,17 @@ connection_mode: "auto"   # auto | websocket | http | pull
 | `MMWX_WAL_CHECKPOINT_INTERVAL` | SQLite WAL 在线 PASSIVE checkpoint 巡检间隔；设为 `0` 可关闭额外巡检 | `1m` |
 | `MMWX_WAL_CHECKPOINT_MIN_BYTES` | WAL 达到该大小后才执行在线 checkpoint，避免小 WAL 高频写回主库 | `16777216`（16 MiB） |
 
-## 技术栈
+## 技术选型
 
-- 后端：Go + net/http + SQLite / PostgreSQL 18
+- 后端：Go + `net/http` + SQLite / PostgreSQL 18
 - 前端：React 19 + Vite 7 + TanStack Router + TailwindCSS 4 + shadcn/ui
-- 单二进制部署，前端通过 Go embed 嵌入
+- 部署形式：单二进制文件，前端通过 Go `embed` 嵌入
 
 ## ⚠️ 免责声明
 
 - 本程序仅供学习交流使用，请勿用于非法用途
-- 补丁仅用于自有服务器部署与安全研究，请自行承担部署责任，不要二次分发
-- 使用本程序需遵守当地法律法规
+- 请自行承担部署与运维责任，遵守当地法律法规
 
-## 联系方式
+## 问题反馈
 
-- 问题与补丁反馈：[GitHub Issues](https://github.com/OyamaMeek/miaomiaoX/issues)
+- [GitHub Issues](https://github.com/OyamaMeek/miaomiaoX/issues)
