@@ -14,7 +14,7 @@
 - **涉及文件**：
   - `README.md` (+26 / -59)
 
-- **Git 提交**：待提交
+- **Git 提交**：`f1ba230 docs: remove brand name and patch references from README`
 
 ---
 
